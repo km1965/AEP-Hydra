@@ -26,6 +26,10 @@ def main():
     app.setStyleSheet("""
         QMainWindow {
             background-color: #f5f5f5;
+            color: #333333;
+        }
+        QLabel {
+            color: #333333;
         }
         QGroupBox {
             font-weight: bold;
@@ -33,24 +37,30 @@ def main():
             border-radius: 5px;
             margin-top: 10px;
             padding-top: 15px;
+            color: #333333;
         }
         QGroupBox::title {
             subcontrol-origin: margin;
             left: 10px;
             padding: 0 5px;
+            color: #333333;
         }
         QTableWidget {
             gridline-color: #e0e0e0;
             selection-background-color: #bbdefb;
+            background-color: #ffffff;
+            color: #333333;
         }
         QTableWidget::item {
             padding: 4px;
+            color: #333333;
         }
         QHeaderView::section {
             background-color: #e0e0e0;
             padding: 4px;
             border: 1px solid #cccccc;
             font-weight: bold;
+            color: #333333;
         }
         QTabWidget::pane {
             border: 1px solid #cccccc;
@@ -62,25 +72,30 @@ def main():
             margin-right: 2px;
             border-top-left-radius: 4px;
             border-top-right-radius: 4px;
+            color: #333333;
         }
         QTabBar::tab:selected {
             background-color: #ffffff;
             font-weight: bold;
+            color: #1976d2;
         }
         QPushButton {
             padding: 6px 12px;
             border-radius: 3px;
             border: 1px solid #cccccc;
             background-color: #ffffff;
+            color: #333333;
         }
         QPushButton:hover {
             background-color: #e3f2fd;
         }
-        QDoubleSpinBox, QComboBox, QSpinBox {
-            padding: 4px;
+        QDoubleSpinBox, QComboBox, QSpinBox, QLineEdit {
+            padding: 2px 5px;
             border: 1px solid #cccccc;
             border-radius: 3px;
-            background-color: white;
+            background-color: #ffffff;
+            color: #333333;
+            min-height: 24px;
         }
     """)
 

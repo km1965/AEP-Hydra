@@ -121,7 +121,8 @@ class TestMethodOfCharacteristics(unittest.TestCase):
         result = MethodOfCharacteristics.solve(
             total_length=2000, celerity=1200, diameter_m=0.3,
             velocity_0=2.0, head_upstream=150, head_downstream=120,
-            friction_factor=0.015, simulation_time_s=1.0, n_segments=20
+            friction_factor=0.015, simulation_time_s=1.0, n_segments=20,
+            elevation_start_m=0.0, elevation_end_m=0.0
         )
         self.assertIsNotNone(result)
         self.assertGreater(len(result.time_steps), 1)
@@ -131,9 +132,38 @@ class TestMethodOfCharacteristics(unittest.TestCase):
         result = MethodOfCharacteristics.solve(
             total_length=2000, celerity=1200, diameter_m=0.3,
             velocity_0=2.0, head_upstream=150, head_downstream=120,
-            friction_factor=0.015, simulation_time_s=0.5, n_segments=20
+            friction_factor=0.015, simulation_time_s=0.5, n_segments=20,
+            elevation_start_m=0.0, elevation_end_m=0.0
         )
         self.assertAlmostEqual(result.grid.cfl, 1.0, places=1)
+
+    def test_pressure_calculation_with_elevation(self):
+        # Vérifie que la pression est calculée avec l'altitude z et non la distance x
+        result = MethodOfCharacteristics.solve(
+            total_length=2000, celerity=1200, diameter_m=0.3,
+            velocity_0=2.0, head_upstream=150, head_downstream=120,
+            friction_factor=0.015, simulation_time_s=1.0, n_segments=20,
+            elevation_start_m=50.0, elevation_end_m=100.0
+        )
+        
+        # À t=0, la conduite est initialisée à head_downstream = 120.0 m partout
+        # À l'origine (x=0, z=50), la pression initiale devrait donc être d'environ (120.0 - 50.0) * rho * g
+        p_init_upstream = result.time_steps[0].pressure_bar[0]
+        expected_upstream_t0 = (120.0 - 50.0) * 998.2 * 9.81 / 1e5
+        self.assertAlmostEqual(p_init_upstream, expected_upstream_t0, places=2)
+
+        # À l'extrémité (x=2000, z=100), la charge vaut 120m, la pression initiale devrait être d'environ 1.96 bar
+        p_init_downstream = result.time_steps[0].pressure_bar[-1]
+        expected_downstream = (120.0 - 100.0) * 998.2 * 9.81 / 1e5
+        self.assertAlmostEqual(p_init_downstream, expected_downstream, places=2)
+
+        # Au premier pas de temps (t > 0), la condition limite amont impose head_upstream = 150.0 m
+        # À l'origine (x=0, z=50), la pression devrait maintenant être d'environ (150.0 - 50.0) * rho * g
+        p_t1_upstream = result.time_steps[1].pressure_bar[0]
+        expected_upstream_t1 = (150.0 - 50.0) * 998.2 * 9.81 / 1e5
+        self.assertAlmostEqual(p_t1_upstream, expected_upstream_t1, places=2)
+
+
 
 
 class TestTankBoundary(unittest.TestCase):

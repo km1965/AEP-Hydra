@@ -8,6 +8,10 @@ import math
 import os
 from datetime import datetime
 
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QSplitter,
     QTabWidget, QStatusBar, QMenu, QMessageBox,
@@ -21,9 +25,15 @@ from gui.panels.tank_panel import TankPanel
 from gui.panels.steady_results import SteadyResults
 from gui.panels.transient_panel import TransientPanel
 from gui.panels.transient_results import TransientResults
+from gui.panels.network_panel import NetworkPanel
 
 from hydraulic.steady import SteadyStateSolver
-from hydraulic.transient import WaveSpeed, Joukowsky, SimplifiedModel, MethodOfCharacteristics
+from hydraulic.transient import (
+    WaveSpeed, Joukowsky, SimplifiedModel,
+    MethodOfCharacteristics, MultiPipeMOC, get_wave_speeds
+)
+from hydraulic.io import NetworkImporter
+from models.network_segment import NetworkSegment
 
 
 class MainWindow(QMainWindow):
@@ -38,6 +48,9 @@ class MainWindow(QMainWindow):
         self._transient_result = None
         self._transient_params = None
         self._exports_dir = os.path.expanduser("~")
+        # Mode réseau multi-tronçons
+        self._network_pipes = []
+        self._network_nodes = []
 
         self.setWindowTitle("AEP-Hydra — Nouveau projet")
         self.setMinimumSize(QSize(1200, 800))
@@ -58,14 +71,27 @@ class MainWindow(QMainWindow):
         left_panel = QWidget()
         left_layout = QVBoxLayout(left_panel)
 
+        # ── Onglets Mode Simple / Mode Réseau ────────────────────────────
+        self.left_tabs = QTabWidget()
+        self.left_tabs.setFont(QFont("Segoe UI", 9))
+
+        # ── Tab 1 : Mode Simple (existant) ──────────────────────────────
+        simple_widget = QWidget()
+        simple_layout = QVBoxLayout(simple_widget)
         self.input_panel = InputPanel()
         self.input_panel.params_changed.connect(self._on_steady_calculate)
-        left_layout.addWidget(self.input_panel)
-
+        simple_layout.addWidget(self.input_panel)
         self.tank_panel = TankPanel()
-        left_layout.addWidget(self.tank_panel)
+        simple_layout.addWidget(self.tank_panel)
+        simple_layout.addStretch()
+        self.left_tabs.addTab(simple_widget, "Mode Simple")
 
-        left_layout.addStretch()
+        # ── Tab 2 : Mode Réseau (nouveau) ───────────────────────────────
+        self.network_panel = NetworkPanel()
+        self.network_panel.network_loaded.connect(self._on_network_loaded)
+        self.left_tabs.addTab(self.network_panel, "Mode Reseau")
+
+        left_layout.addWidget(self.left_tabs)
         splitter.addWidget(left_panel)
 
         right_panel = QWidget()
@@ -201,6 +227,8 @@ class MainWindow(QMainWindow):
         self._pipe_params = None
         self._transient_result = None
         self._transient_params = None
+        self._network_pipes = []
+        self._network_nodes = []
         self.input_panel.reset()
         self.tank_panel.reset()
         self.steady_results.clear()
@@ -234,12 +262,13 @@ class MainWindow(QMainWindow):
 
     def _collect_project_data(self) -> dict:
         data = {
-            "version": "1.0",
+            "version": "1.1",
             "saved_at": datetime.now().isoformat(),
             "exports_dir": self._exports_dir,
             "pipe_params": self._pipe_params or {},
             "tank_params": self.tank_panel.get_params(),
             "transient_params": self._transient_params or {},
+            "network_state": self.network_panel.get_state(),
         }
         return data
 
@@ -377,10 +406,12 @@ class MainWindow(QMainWindow):
                     diameter_m=di_m,
                     velocity_0=vel,
                     head_upstream=head_start,
-                    head_downstream=pp["elevation_end_m"] + 30,
+                    head_downstream=pp["elevation_end_m"] + params.get("elev_end_add_m", 30.0),
                     friction_factor=0.015,
                     simulation_time_s=params["simulation_time_s"],
                     n_segments=params["n_segments"],
+                    elevation_start_m=pp["elevation_start_m"],
+                    elevation_end_m=pp["elevation_end_m"],
                 )
 
                 self._transient_result = moc_result
@@ -393,6 +424,13 @@ class MainWindow(QMainWindow):
 
         except Exception as e:
             QMessageBox.critical(self, "Erreur", f"Erreur calcul transitoire:\n{str(e)}")
+
+    def _on_network_loaded(self, pipes, nodes):
+        self._network_pipes = pipes
+        self._network_nodes = nodes
+        self.statusBar().showMessage(
+            f"Réseau chargé — {len(pipes)} conduite(s), {len(nodes)} nœud(s)"
+        )
 
     # ── Rapports ────────────────────────────────────────────────────────
 

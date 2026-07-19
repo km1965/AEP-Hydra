@@ -49,6 +49,12 @@ class TransientPanel(QWidget):
         self.spin_n_segments.setValue(50)
         form.addRow("Segments MOC:", self.spin_n_segments)
 
+        self.spin_elev_end_add = QDoubleSpinBox()
+        self.spin_elev_end_add.setRange(0, 1000)
+        self.spin_elev_end_add.setValue(30.0)
+        self.spin_elev_end_add.setSuffix(" m")
+        form.addRow("Charge aval additionnelle (réservoir):", self.spin_elev_end_add)
+
         grp_calc.setLayout(form)
         layout.addWidget(grp_calc)
 
@@ -123,6 +129,7 @@ class TransientPanel(QWidget):
             "scenario": self.combo_scenario.currentText(),
             "simulation_time_s": self.spin_sim_time.value(),
             "n_segments": self.spin_n_segments.value(),
+            "elev_end_add_m": self.spin_elev_end_add.value(),
             "valve_type": self.combo_valve_type.currentText(),
             "closure_time_s": self.spin_closure_time.value(),
             "closure_profile": self.combo_closure_profile.currentText().lower(),
@@ -143,6 +150,7 @@ class TransientPanel(QWidget):
 
         self.spin_sim_time.setValue(params.get("simulation_time_s", 10))
         self.spin_n_segments.setValue(params.get("n_segments", 50))
+        self.spin_elev_end_add.setValue(params.get("elev_end_add_m", 30.0))
 
         valve = params.get("valve_type", "Butterfly")
         idx = self.combo_valve_type.findText(valve)

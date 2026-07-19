@@ -94,6 +94,8 @@ class MethodOfCharacteristics:
         n_segments: int = 50,
         upstream_bc: Optional[Callable] = None,
         downstream_bc: Optional[Callable] = None,
+        elevation_start_m: float = 0.0,
+        elevation_end_m: float = 0.0,
     ) -> MOCResult:
         """Résout le water hammer par MOC
         
@@ -109,6 +111,8 @@ class MethodOfCharacteristics:
             n_segments: Nombre de segments
             upstream_bc: Condition limite amont (optionnel)
             downstream_bc: Condition limite aval (optionnel)
+            elevation_start_m: Cote d'altitude au départ (m)
+            elevation_end_m: Cote d'altitude à l'arrivée (m)
         """
         grid = MethodOfCharacteristics.create_grid(total_length, n_segments, celerity)
         dt = grid.delta_t
@@ -124,11 +128,17 @@ class MethodOfCharacteristics:
         h[:] = head_downstream
         v[:] = velocity_0
 
+        # Interpolation des altitudes des nœuds le long du profil
+        elevations = np.array([
+            elevation_start_m + (i / n_segments) * (elevation_end_m - elevation_start_m)
+            for i in range(grid.n_segments + 1)
+        ])
+
         time_steps = [MOCTimeStep(
             time_s=0.0,
             head=h.copy(),
             velocity=v.copy(),
-            pressure_bar=np.array([MethodOfCharacteristics._head_to_pressure(hi, xi * dx)
+            pressure_bar=np.array([MethodOfCharacteristics._head_to_pressure(hi, elevations[xi])
                                    for xi, hi in enumerate(h)]),
         )]
 
@@ -169,7 +179,7 @@ class MethodOfCharacteristics:
             v = v_new
 
             pressure = np.array([
-                MethodOfCharacteristics._head_to_pressure(h[i], i * dx)
+                MethodOfCharacteristics._head_to_pressure(h[i], elevations[i])
                 for i in range(len(h))
             ])
 
@@ -211,8 +221,11 @@ class MethodOfCharacteristics:
         )
 
     @staticmethod
-    def _head_to_pressure(head_m: float, distance_m: float) -> float:
-        """Convertit la charge en pression (bar)"""
+    def _head_to_pressure(head_m: float, elevation_m: float) -> float:
+        """Convertit la charge en pression (bar)
+        
+        P = (H - z) * rho * g
+        """
         rho_g = MethodOfCharacteristics.DENSITY * MethodOfCharacteristics.GRAVITY
-        p_pa = (head_m - distance_m) * rho_g
+        p_pa = (head_m - elevation_m) * rho_g
         return max(p_pa / 1e5, 0.0)
