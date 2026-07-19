@@ -193,10 +193,12 @@ class NetworkPanel(QWidget):
         try:
             nodes, pipes = NetworkImporter.import_from_excel(path)
         except NetworkImportError as e:
+            logging.error(f"Erreur d'import du fichier '{path}': {e}")
             QMessageBox.critical(self, "Erreur d'import", str(e))
             return
         except Exception as e:
-            QMessageBox.critical(self, "Erreur inattendue", str(e))
+            logging.exception(f"Erreur inattendue lors de l'import de '{path}':")
+            QMessageBox.critical(self, "Erreur inattendue", f"Une erreur imprévue est survenue. Consultez le fichier aep_hydra.log pour les détails.\n\n{e}")
             return
 
         warnings = NetworkImporter.validate_series_connectivity(pipes)
@@ -212,6 +214,8 @@ class NetworkPanel(QWidget):
         if warnings:
             self.lbl_warnings.setText("⚠ " + "\n⚠ ".join(warnings))
             self.lbl_warnings.setVisible(True)
+            for warning in warnings:
+                logging.warning(f"Avertissement réseau ('{short_name}'): {warning}")
         else:
             self.lbl_warnings.setVisible(False)
 

@@ -37,6 +37,11 @@ d'un réseau d'Adduction d'Eau Potable.
 
 ## Fonctionnalités
 
+### Analyse Multi-tronçons
+- **Import de réseau complet** depuis un fichier Excel (nœuds et conduites).
+- **Calcul en série** de conduites avec des caractéristiques différentes (diamètre, matériau).
+- **Gestion des discontinuités d'impédance** aux jonctions pour une simulation transitoire précise.
+
 ### Régime Permanent
 - **Hazen-Williams** : pertes de charge par frottement (C = 100-150)
 - **Darcy-Weisbach** : pertes de charge avec facteur Colebrook-White
@@ -70,6 +75,41 @@ d'un réseau d'Adduction d'Eau Potable.
 - **Word** : rapport DOCX avec tableaux (python-docx)
 - **Excel** : rapport XLSX avec graphiques natifs (openpyxl)
 - Choix du dossier de destination
+
+---
+
+## Modèles d'Importation Excel
+
+Pour faciliter l'import de réseaux, l'application utilise un fichier Excel avec deux feuilles : `Noeuds` et `Conduites`. Voici un exemple pour un réseau simple.
+
+### Feuille `Noeuds`
+
+Définit les points de jonction du réseau avec leur altitude.
+
+| ID | Nom | Altitude_m |
+|:---|:---|:---|
+| N1 | Réservoir Amont | 150 |
+| N2 | Jonction | 140 |
+| N3 | Point de livraison | 120 |
+
+### Feuille `Conduites`
+
+Définit les tronçons reliant les nœuds. Les altitudes de départ et de fin sont récupérées automatiquement depuis la feuille `Noeuds`.
+
+| ID | Noeud_Amont | Noeud_Aval | Longueur_m | DN_mm | Di_mm | Materiau | C_HW | Eps_mm | E_MPa |
+|:---|:---|:---|:---|:---|:---|:---|:---|:---|:---|
+| P1 | N1 | N2 | 1200 | 400 | 392.4 | Fonte ductile | 130 | 0.12 | 170000 |
+| P2 | N2 | N3 | 800 | 300 | 295.5 | Fonte ductile | 130 | 0.12 | 170000 |
+
+L'application fournit un bouton "⬇ Télécharger le modèle vierge" pour obtenir un fichier `.xlsx` pré-formaté.
+
+### Templates inclus dans `examples/`
+
+| Fichier | Description |
+|---------|-------------|
+| `template_reseau_simple.xlsx` | Réseau à 2 conduites (Fonte ductile), 3 nœuds — idéal pour démarrer |
+| `template_reseau_complexe.xlsx` | Réseau à 5 conduites multi-matériaux (PEHD, Fonte, PVC-U, Acier, PRV), 6 nœuds — cas réel complet |
+| `conduite_dn300_2km.aephydra` | Projet AEP-Hydra例 — conduite unique DN300, 2 km |
 
 ---
 
@@ -170,7 +210,9 @@ AEP-Hydra/
 │   └── test_database.py
 │
 └── examples/                  # Projets exemples
-    └── conduite_dn300_2km.aephydra
+    ├── conduite_dn300_2km.aephydra
+    ├── template_reseau_simple.xlsx
+    └── template_reseau_complexe.xlsx
 ```
 
 ---
@@ -232,6 +274,27 @@ python -m pytest tests/ -v
 - Régime permanent (HW, DW, Colebrook, EGL)
 - Régime transitoire (WaveSpeed, Joukowsky, MOC, TankBoundary)
 - Catalogues de la base de données
+
+---
+
+## Feuille de Route (Roadmap)
+
+Voici quelques pistes pour les futures versions de AEP-Hydra :
+
+### v1.1 : Modélisation Avancée
+- **[ ] Modélisation des pompes :** Intégrer la courbe caractéristique H(Q) et l'inertie de la pompe pour simuler les arrêts.
+- **[ ] Classe de base pour les conditions aux limites :** Créer une structure unifiée pour les vannes, clapets, pompes, etc.
+- **[ ] Pertes de charge singulières :** Ajouter la prise en compte des pertes dues aux coudes, tés, et autres singularités.
+
+### v1.2 : Améliorations de l'Interface
+- **[ ] Graphiques interactifs :** Permettre le zoom, le déplacement (pan) et l'affichage de tooltips sur les graphiques de résultats.
+- **[ ] Animation du transitoire :** Visualiser l'évolution de l'onde de pression le long du profil en long au fil du temps.
+- **[ ] Écran de démarrage (Splash Screen) :** Afficher un écran d'accueil pendant le chargement de l'application.
+
+### v2.0 : Performances et Déploiement
+- **[ ] Optimisation du solveur MOC :** Utiliser des bibliothèques comme `Numba` pour accélérer les calculs sur les très grands réseaux.
+- **[ ] Packaging de l'application :** Créer un exécutable standalone (`.exe` pour Windows) avec PyInstaller pour faciliter la distribution.
+- **[ ] Validation académique :** Comparer les résultats de simulation avec des cas de test de la littérature (ex: Wylie & Streeter).
 
 ---
 

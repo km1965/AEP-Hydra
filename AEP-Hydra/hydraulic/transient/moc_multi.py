@@ -23,17 +23,20 @@ from typing import List, Optional, Callable, Tuple
 
 try:
     from models.pipe import Pipe
+    from models.warnings import AppWarning, WarningCode
+    from hydraulic.steady.colebrook import ColebrookWhite
+    from config import GRAVITY, DENSITY_WATER_20C as DENSITY, BULK_MODULUS_WATER, VISCOSITY_KINEMATIC_20C
 except ImportError:
     from ...models.pipe import Pipe
+    from ...models.warnings import AppWarning, WarningCode
+    from ..steady.colebrook import ColebrookWhite
+    from ...config import GRAVITY, DENSITY_WATER_20C as DENSITY, BULK_MODULUS_WATER, VISCOSITY_KINEMATIC_20C
 
-try:
-    from .moc import MOCResult, MOCGrid, MOCTimeStep
-except ImportError:
-    from hydraulic.transient.moc import MOCResult, MOCGrid, MOCTimeStep
+from .moc import MOCResult, MOCGrid, MOCTimeStep
+from .wave_speed import WaveSpeed
 
-
-GRAVITY  = 9.81
-DENSITY  = 998.2
+GRAVITY  = GRAVITY
+DENSITY  = DENSITY
 
 
 @dataclass
@@ -48,44 +51,24 @@ class PipeSegmentGrid:
 
 
 def _wave_speed(pipe: Pipe) -> float:
-    """Célérité de l'onde de pression (Joukowsky-Halliwell).
-
-    c = sqrt(K/rho) / sqrt(1 + (K/E)*(D/e))
-    où K = module de compressibilité de l'eau (2.1 GPa)
-    """
-    K_water = 2.1e9   # Pa
-    rho     = DENSITY
-    E_pa    = pipe.elastic_modulus_mpa * 1e6
-    di_m    = pipe.di_mm * 1e-3
-
-    # Épaisseur de paroi : reconstituée depuis DN et Di si wall_thickness_mm == 0
-    if pipe.wall_thickness_mm > 0:
-        e_m = pipe.wall_thickness_mm * 1e-3
-    else:
-        e_m = max((pipe.dn_mm - pipe.di_mm) / 2.0, 1.0) * 1e-3
-
-    if e_m <= 0:
-        e_m = di_m * 0.05  # fallback 5 %
-
-    psi = 1.0 - 0.5 * 0.3  # Correction Poisson (nu=0.3), ancrage variable
-    denom = 1.0 + (K_water / E_pa) * (di_m / e_m) * psi
-    c = math.sqrt(K_water / (rho * denom))
-    return min(c, 1400.0)   # plafond physique
+    """Wrapper pour appeler le calcul de célérité centralisé."""
+    return WaveSpeed.speed_from_pipe(pipe)
 
 
 def _build_grids(pipes: List[Pipe], dt_common: float) -> List[PipeSegmentGrid]:
     """Construit les grilles pour chaque tronçon avec le Δt commun."""
     grids: List[PipeSegmentGrid] = []
     for pipe in pipes:
-        c = _wave_speed(pipe)
+        c = WaveSpeed.speed_from_pipe(pipe)
         A = pipe.area_m2
         # N segments = arrondi tel que L/(N*c) ≈ dt_common
         n = max(1, round(pipe.length_m / (c * dt_common)))
         dx = pipe.length_m / n
         B  = c / (GRAVITY * A)          # impédance hydraulique
-        # R = f*dx/(2*g*D*A²) — terme de friction (formulation débit)
-        f  = 0.015                       # Darcy moyen (sera affiné plus tard)
-        R  = f * dx / (2.0 * GRAVITY * pipe.di_mm * 1e-3 * A * A)
+        # Le terme de friction R sera calculé dynamiquement dans la boucle MOC.
+        # On initialise avec une valeur moyenne.
+        f_init = 0.015
+        R  = f_init * dx / (2.0 * GRAVITY * pipe.di_mm * 1e-3 * A * A)
         grids.append(PipeSegmentGrid(
             pipe=pipe,
             n_segments=n,
@@ -101,7 +84,7 @@ def _compute_dt_common(pipes: List[Pipe]) -> float:
     """Calcule le Δt commun optimal (CFL ≈ 1 sur tous les tronçons)."""
     dt_candidates = []
     for pipe in pipes:
-        c = _wave_speed(pipe)
+        c = WaveSpeed.speed_from_pipe(pipe)
         # N entre 10 et 200
         for n in range(10, 201):
             dx = pipe.length_m / n
@@ -109,8 +92,8 @@ def _compute_dt_common(pipes: List[Pipe]) -> float:
     # On veut un Δt commun qui soit un diviseur approximatif de tous les dt_j
     # Stratégie simple : prendre le minimum des dt à N=20
     dt_vals = []
-    for pipe in pipes:
-        c = _wave_speed(pipe)
+    for pipe in pipes: 
+        c = WaveSpeed.speed_from_pipe(pipe)
         n_try = max(10, min(100, int(pipe.length_m / 10)))
         dt_vals.append(pipe.length_m / (n_try * c))
     return min(dt_vals)
@@ -180,7 +163,7 @@ class MultiPipeMOC:
 
         def _pressure_global(H_segs, elev_segs) -> np.ndarray:
             """Calcule la pression globale en bar sur tout le linéaire."""
-            rho_g = DENSITY * GRAVITY
+            rho_g = DENSITY_WATER_20C * GRAVITY
             out = []
             for j, (H, elev, g) in enumerate(zip(H_segs, elev_segs, grids)):
                 start = 0 if j == 0 else 1  # évite double-comptage à la jonction
@@ -216,12 +199,28 @@ class MultiPipeMOC:
                 dx = g.delta_x
                 H  = H_segs[j]
                 Q  = Q_segs[j]
+                A  = g.pipe.area_m2
+                D  = g.pipe.di_mm * 1e-3
+                eps_rel = (g.pipe.roughness_epsilon_mm * 1e-3) / D if D > 0 else 0
+
                 for i in range(1, g.n_segments):
-                    Rq_p = g.friction_r * Q[i-1] * abs(Q[i-1])
-                    Rq_m = g.friction_r * Q[i+1] * abs(Q[i+1])
+                    # Calcul dynamique du coefficient de frottement f
+                    # pour les caractéristiques C+ et C-
+                    v_p = Q[i-1] / A
+                    re_p = abs(v_p) * D / VISCOSITY_KINEMATIC_20C
+                    f_p = ColebrookWhite.friction_factor(re_p, eps_rel)
+                    R_p = f_p * dx / (2.0 * GRAVITY * D * A * A)
+                    Rq_p = R_p * Q[i-1] * abs(Q[i-1])
+
+                    v_m = Q[i+1] / A
+                    re_m = abs(v_m) * D / VISCOSITY_KINEMATIC_20C
+                    f_m = ColebrookWhite.friction_factor(re_m, eps_rel)
+                    R_m = f_m * dx / (2.0 * GRAVITY * D * A * A)
+                    Rq_m = R_m * Q[i+1] * abs(Q[i+1])
+
                     CP = H[i-1] + B * Q[i-1] - Rq_p
                     CM = H[i+1] - B * Q[i+1] + Rq_m
-                    H_new[j][i] = (CP + CM) / 2.0
+                    H_new[j][i] = (CP + CM) * 0.5
                     Q_new[j][i] = (CP - CM) / (2.0 * B)
 
             # ── Condition limite amont (réservoir) ───────────────────────
@@ -323,13 +322,15 @@ class MultiPipeMOC:
             cfl=c_avg * dt / dx_avg if dx_avg > 0 else 1.0,
         )
 
-        warnings: List[str] = []
+        warnings: List[AppWarning] = []
         for g in grids:
             actual_dt = g.delta_x / g.celerity
             cfl = g.celerity * dt / g.delta_x
             if cfl > 1.05:
-                warnings.append(
-                    f"Tronçon '{g.pipe.id}' : CFL={cfl:.3f} > 1 — instabilité possible."
+                warnings.append(AppWarning(
+                    code=WarningCode.CFL_EXCEEDED,
+                    message=f"Tronçon '{g.pipe.id}' : CFL={cfl:.3f} > 1 — instabilité possible.",
+                    source_id=g.pipe.id)
                 )
 
         return MOCResult(
@@ -343,6 +344,8 @@ class MultiPipeMOC:
             min_pressure_time_s=min_t,
             max_pressure_location_m=max_loc,
             min_pressure_location_m=min_loc,
+            distance_profile_m=dist_global,
+            elevation_profile_m=elev_global,
             warnings=warnings,
         )
 
@@ -384,4 +387,4 @@ def _build_global_elevation(
 
 def get_wave_speeds(pipes: List[Pipe]) -> List[float]:
     """Retourne la célérité de l'onde pour chaque conduite (utile pour affichage)."""
-    return [_wave_speed(p) for p in pipes]
+    return [WaveSpeed.speed_from_pipe(p) for p in pipes]

@@ -6,11 +6,12 @@ Méthodes : Hazen-Williams / Darcy-Weisbach
 
 import math
 from dataclasses import dataclass, field
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Tuple
 
 from .hazen_williams import HazenWilliams
 from .colebrook import ColebrookWhite
 from .darcy_weisbach import DarcyWeisbach
+from .friction_model import FrictionModel, HazenWilliamsModel, DarcyWeisbachModel
 from .energy_line import EnergyLine, EnergyLinePoint
 
 
@@ -40,6 +41,40 @@ class SteadyStateSolver:
     BAR_TO_PA = 1e5
 
     @staticmethod
+    def create_friction_model(
+        method: str,
+        length_m: float,
+        diameter_m: float,
+        c_hazen_williams: float,
+        roughness_epsilon_m: float,
+        viscosity_m2s: float,
+    ) -> FrictionModel:
+        """
+        Crée l'instance du modèle de friction approprié (Factory).
+        """
+        if method.upper() == "HW":
+            return HazenWilliamsModel(
+                length_m=length_m,
+                diameter_m=diameter_m,
+                c_hw=c_hazen_williams,
+            )
+        elif method.upper() == "DW":
+            return DarcyWeisbachModel(
+                length_m=length_m,
+                diameter_m=diameter_m,
+                roughness_epsilon_m=roughness_epsilon_m,
+                viscosity_m2s=viscosity_m2s,
+            )
+        else:
+            raise ValueError(f"Méthode de calcul de pertes de charge inconnue : '{method}'")
+
+    @staticmethod
+    def _get_head_losses(friction_model: FrictionModel, q: float) -> Tuple[float, float]:
+        """Retourne les pertes de charge HW et DW pour le rapport."""
+        hl = friction_model.head_loss(q)
+        return (hl, 0.0) if isinstance(friction_model, HazenWilliamsModel) else (0.0, hl)
+
+    @staticmethod
     def solve_station_to_reservoir(
         length_m: float,
         diameter_m: float,
@@ -49,7 +84,7 @@ class SteadyStateSolver:
         elevation_end_m: float,
         pressure_end_bar: float,
         pump_h0_m: float,
-        pump_coefficient_a: float,
+        pump_coefficient_a: float, # type: ignore
         method: str = "HW",
         viscosity_m2s: float = 1.004e-6,
     ) -> SteadyStateResult:
@@ -61,19 +96,15 @@ class SteadyStateSolver:
             SteadyStateSolver.DENSITY * SteadyStateSolver.GRAVITY
         )
 
+        friction_model = SteadyStateSolver.create_friction_model(
+            method, length_m, diameter_m, c_hazen_williams, roughness_epsilon_m, viscosity_m2s
+        )
+
         def energy_equation(q):
             if q <= 0:
                 return -pump_h0_m
-            if method == "HW":
-                hl = HazenWilliams.head_loss(length_m, q, c_hazen_williams, diameter_m)
-            else:
-                area = math.pi * diameter_m ** 2 / 4.0
-                v = q / area
-                re = v * diameter_m / viscosity_m2s
-                rel_rough = roughness_epsilon_m / diameter_m
-                f = ColebrookWhite.friction_factor(re, rel_rough)
-                hl = DarcyWeisbach.head_loss(length_m, diameter_m, v, f)
 
+            hl = friction_model.head_loss(q)
             pump_head = pump_h0_m - pump_coefficient_a * q ** 2
             required_head = delta_z + hl + p_end_head
             return pump_head - required_head
@@ -88,12 +119,7 @@ class SteadyStateSolver:
             q_solution = q_approx
 
         v = HazenWilliams.velocity(q_solution, diameter_m)
-        hl_hw = HazenWilliams.head_loss(length_m, q_solution, c_hazen_williams, diameter_m)
-        area = math.pi * diameter_m ** 2 / 4.0
-        re = v * diameter_m / viscosity_m2s
-        rel_rough = roughness_epsilon_m / diameter_m
-        f = ColebrookWhite.friction_factor(re, rel_rough)
-        hl_dw = DarcyWeisbach.head_loss(length_m, diameter_m, v, f)
+        hl_hw, hl_dw = SteadyStateSolver._get_head_losses(friction_model, q_solution)
         pump_head = pump_h0_m - pump_coefficient_a * q_solution ** 2
 
         p_start = (pump_head + elevation_start_m) * SteadyStateSolver.DENSITY * SteadyStateSolver.GRAVITY / SteadyStateSolver.BAR_TO_PA
@@ -141,17 +167,16 @@ class SteadyStateSolver:
         viscosity_m2s: float = 1.004e-6,
         roughness_epsilon_m: float = 0.0,
     ) -> SteadyStateResult:
-        """Calcule les pressions pour un débit imposé"""
+        """Calcule les pressions pour un débit imposé."""
+        friction_model = SteadyStateSolver.create_friction_model(
+            method, length_m, diameter_m, c_hazen_williams, roughness_epsilon_m, viscosity_m2s
+        )
+
         area = math.pi * diameter_m ** 2 / 4.0
         v = flow_rate_m3s / area if area > 0 else 0.0
 
-        if method == "HW":
-            hl = HazenWilliams.head_loss(length_m, flow_rate_m3s, c_hazen_williams, diameter_m)
-        else:
-            hl = DarcyWeisbach.head_loss_from_flow(
-                length_m, diameter_m, flow_rate_m3s, roughness_epsilon_m, viscosity_m2s
-            )
-
+        hl = friction_model.head_loss(flow_rate_m3s)
+        hl_hw, hl_dw = SteadyStateSolver._get_head_losses(friction_model, flow_rate_m3s)
         hgl_start = EnergyLine.hydraulic_grade_line(elevation_start_m, pressure_start_bar)
         hgl_end = hgl_start - hl
         p_end = EnergyLine.pressure_from_hgl(elevation_end_m, hgl_end)
@@ -167,8 +192,8 @@ class SteadyStateSolver:
         return SteadyStateResult(
             flow_rate_m3s=flow_rate_m3s,
             velocity_ms=v,
-            head_loss_hw_m=hl if method == "HW" else 0,
-            head_loss_dw_m=hl if method == "DW" else 0,
+            head_loss_hw_m=hl_hw,
+            head_loss_dw_m=hl_dw,
             pump_head_m=0,
             pressure_start_bar=pressure_start_bar,
             pressure_end_bar=p_end,

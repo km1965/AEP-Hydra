@@ -1,8 +1,7 @@
 """
 AEP-Hydra — Constantes physiques et configuration
 """
-
-import os
+from pathlib import Path
 
 # === PHYSIQUE ===
 GRAVITY = 9.81                    # g (m/s²)
@@ -26,9 +25,9 @@ HW_EXPONENT_D = 4.87
 HW_COEFFICIENT = 10.67            # Formule SI
 
 # === BASE DE DONNÉES ===
-DB_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_DIR = Path(__file__).parent.resolve()
 DB_FILENAME = "aep_hydra.db"
-DB_PATH = os.path.join(DB_DIR, DB_FILENAME)
+DB_PATH = DB_DIR / DB_FILENAME
 
 # === LIMITES TECHNIQUES AEP ===
 MIN_VELOCITY_MS = 0.5             # Vitesse minimale (m/s)

@@ -6,6 +6,14 @@ Formule : c = √(K / (ρ × (1 + (K × D)/(E × e))))
 import math
 from dataclasses import dataclass
 
+try:
+    from ...models.pipe import Pipe
+    from ...config import DENSITY_WATER_20C, BULK_MODULUS_WATER
+except ImportError:
+    # Fallback for direct execution or testing
+    from models.pipe import Pipe
+    from config import DENSITY_WATER_20C, BULK_MODULUS_WATER
+
 
 @dataclass
 class WaveSpeedResult:
@@ -23,7 +31,7 @@ class WaveSpeed:
 
     @staticmethod
     def speed(bulk_modulus_pa: float, elastic_modulus_pa: float,
-              diameter_m: float, thickness_m: float) -> float:
+              diameter_m: float, thickness_m: float, rho: float = 998.2) -> float:
         """Célérité de l'onde (m/s)
         
         c = √(K / (ρ × (1 + (K × D)/(E × e))))
@@ -33,6 +41,7 @@ class WaveSpeed:
             elastic_modulus_pa: Module d'élasticité du matériau (Pa)
             diameter_m: Diamètre intérieur (m)
             thickness_m: Épaisseur de paroi (m)
+            rho: Masse volumique du fluide (kg/m³)
         """
         if diameter_m <= 0 or thickness_m <= 0 or elastic_modulus_pa <= 0:
             return 1482.0
@@ -41,10 +50,48 @@ class WaveSpeed:
         E = elastic_modulus_pa
         D = diameter_m
         e = thickness_m
-        rho = 998.2
 
         term = 1.0 + (K * D) / (E * e)
         return math.sqrt(K / (rho * term))
+
+    @staticmethod
+    def speed_from_pipe(pipe: Pipe, nu: float = 0.3) -> float:
+        """Célérité de l'onde de pression (Joukowsky-Halliwell) pour un objet Pipe.
+
+        c = sqrt(K/rho) / sqrt(1 + (K/E)*(D/e) * psi)
+        Prend en compte la correction de l'ancrage de la conduite (facteur psi).
+
+        Args:
+            pipe: L'objet conduite.
+            nu: Coefficient de Poisson du matériau de la conduite (pour psi).
+
+        Returns:
+            La célérité de l'onde en m/s.
+        """
+        rho = DENSITY_WATER_20C
+        E_pa = pipe.elastic_modulus_mpa * 1e6
+        di_m = pipe.di_mm * 1e-3
+
+        # Épaisseur de paroi : reconstituée si non fournie
+        if pipe.wall_thickness_mm and pipe.wall_thickness_mm > 0:
+            e_m = pipe.wall_thickness_mm * 1e-3
+        else:
+            # Estimation depuis DN et Di, avec un minimum pour éviter la division par zéro
+            e_m = max((pipe.dn_mm - pipe.di_mm) / 2.0, 1.0) * 1e-3
+
+        if e_m <= 0:
+            # Fallback si l'épaisseur est toujours invalide
+            e_m = di_m * 0.05  # 5% du diamètre
+
+        # Facteur de correction pour l'ancrage de la conduite (psi)
+        # (Wylie & Streeter, 1993, eq. 1-17)
+        # psi = 1.0 pour ancrage contre les mouvements longitudinaux
+        # psi = 1.0 - nu**2 pour ancrage contre les mouvements axiaux
+        # psi = 1.0 - 0.5*nu pour conduite avec joints de dilatation
+        psi = 1.0 - 0.5 * nu
+        denom = 1.0 + (BULK_MODULUS_WATER / E_pa) * (di_m / e_m) * psi
+        c = math.sqrt(BULK_MODULUS_WATER / (rho * denom))
+        return min(c, 1482.0)  # Plafond physique (vitesse du son dans l'eau libre)
 
     @staticmethod
     def speed_from_material(diameter_m: float, thickness_m: float,

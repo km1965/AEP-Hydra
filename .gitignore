@@ -31,6 +31,7 @@ exports_test/
 *.pdf
 *.docx
 *.xlsx
+!AEP-Hydra/examples/*.xlsx
 
 # Tests
 .pytest_cache/

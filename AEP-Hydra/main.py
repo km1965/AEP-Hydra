@@ -5,6 +5,7 @@ Lancement de l'interface PyQt6
 
 import sys
 import os
+import logging
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -16,6 +17,18 @@ from gui.main_window import MainWindow
 
 
 def main():
+    # === Configuration du logging ===
+    log_file = os.path.join(os.path.expanduser("~"), "aep_hydra.log")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)-7s] %(message)s",
+        handlers=[
+            logging.FileHandler(log_file, mode='a', encoding='utf-8'),
+            logging.StreamHandler()  # Affiche aussi dans la console
+        ]
+    )
+    logging.info("Démarrage de l'application AEP-Hydra")
+
     app = QApplication(sys.argv)
     app.setApplicationName("AEP-Hydra")
     app.setApplicationVersion("1.0")

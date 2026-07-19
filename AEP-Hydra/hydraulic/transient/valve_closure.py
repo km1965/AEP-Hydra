@@ -5,7 +5,7 @@ Modèle τ(t) avec profils linéaire, rapide, lente
 
 import math
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import List, Optional, Callable, Tuple
 
 
 @dataclass
@@ -136,3 +136,62 @@ class ValveClosure:
             results.append({"time_s": t, "pressure_bar": max(p, 0.0)})
 
         return results
+
+
+class ValveBoundary:
+    """Générateur de condition aux limites pour une fermeture de vanne."""
+
+    @staticmethod
+    def create_downstream_closure(
+        closure_time_s: float,
+        closure_type: str,
+        flow_initial_m3s: float,
+        head_initial_m: float,
+        pipe_impedance: float,
+        pipe_friction_r: float,
+    ) -> Callable[[float, float, float, float, float], Tuple[float, float]]:
+        """
+        Crée une fonction de condition limite pour une vanne à l'aval.
+
+        Args:
+            closure_time_s: Temps de fermeture total (s).
+            closure_type: 'lineaire', 'rapide', ou 'lente'.
+            flow_initial_m3s: Débit en régime permanent (m³/s).
+            head_initial_m: Charge à la vanne en régime permanent (m).
+            pipe_impedance: Impédance B = c / (gA) de la conduite amont.
+            pipe_friction_r: Terme de friction R de la conduite amont.
+
+        Returns:
+            Une fonction `bc(t, H_adj, Q_adj, c, g)` pour le solveur MOC.
+        """
+        if head_initial_m <= 0:
+            # Évite la division par zéro si la charge initiale est nulle
+            # (ex: décharge libre à altitude 0). On utilise une petite valeur.
+            head_initial_m = 1.0
+
+        # Constante de la vanne C_v = Q₀ / sqrt(H₀)
+        Cv_initial = flow_initial_m3s / math.sqrt(head_initial_m)
+
+        def downstream_valve_bc(t: float, H_adj: float, Q_adj: float, c: float, g: float) -> Tuple[float, float]:
+            """
+            Condition limite de vanne à l'aval.
+            Résout Q_p² = (Cv * τ(t))² * H_p et H_p = Cp - B*Q_p
+            """
+            # Coefficient d'ouverture τ au temps t
+            tau = ValveClosure.tau(t, closure_time_s, closure_type)
+
+            # Invariant de Riemann C+ arrivant du nœud adjacent (amont)
+            Rq = pipe_friction_r * Q_adj * abs(Q_adj)
+            Cp = H_adj + pipe_impedance * Q_adj - Rq
+
+            # Résolution de l'équation du second degré pour Q_p
+            Cv_t = Cv_initial * tau
+            a = 1.0
+            b = pipe_impedance * Cv_t**2
+            c_eq = -Cp * Cv_t**2
+            
+            Q_p = (-b + math.sqrt(max(0, b**2 - 4*a*c_eq))) / (2*a)
+            H_p = Cp - pipe_impedance * Q_p
+            return max(0, H_p), max(0, Q_p)
+
+        return downstream_valve_bc

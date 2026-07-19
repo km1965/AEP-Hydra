@@ -20,6 +20,8 @@ try:
     from models.node import Node
     from models.pipe import Pipe
 except ImportError:
+    # This block is for when the module is not run as part of the main package.
+    # The relative import is correct in this context.
     from ...models.node import Node
     from ...models.pipe import Pipe
 
@@ -236,15 +238,14 @@ class NetworkImporter:
         return profile
 
     @staticmethod
-    def validate_series_connectivity(pipes: List[Pipe]) -> List[str]:
+    def validate_series_connectivity(pipes: List[Pipe]):
         """Vérifie que les conduites forment bien une série continue amont→aval."""
-        warnings: List[str] = []
         for i in range(len(pipes) - 1):
             e1 = pipes[i].elevation_end_m
             e2 = pipes[i + 1].elevation_start_m
             if abs(e1 - e2) > 0.01:
-                warnings.append(
+                warnings.warn(
                     f"Discontinuité d'altitude entre la conduite '{pipes[i].id}' "
-                    f"(aval={e1:.2f} m) et '{pipes[i+1].id}' (amont={e2:.2f} m)"
+                    f"(aval={e1:.2f} m) et '{pipes[i+1].id}' (amont={e2:.2f} m)",
+                    UserWarning
                 )
-        return warnings
