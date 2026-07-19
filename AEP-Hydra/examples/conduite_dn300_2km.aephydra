@@ -1,0 +1,41 @@
+{
+  "version": "1.0",
+  "saved_at": "2026-07-19T18:19:51.615963",
+  "exports_dir": ".",
+  "pipe_params": {
+    "material": "Acier soudé",
+    "dn_mm": 300,
+    "di_mm": 309.7,
+    "e_mm": 7.1,
+    "dext_mm": 323.9,
+    "c_hazen_williams": 130,
+    "roughness_epsilon_mm": 0.045,
+    "elastic_modulus_mpa": 210000,
+    "length_m": 2000,
+    "elevation_start_m": 100,
+    "elevation_end_m": 130,
+    "flow_rate_m3s": 0.1,
+    "pressure_start_bar": 5.0,
+    "temperature_c": 20,
+    "method": "HW"
+  },
+  "tank_params": {
+    "volume_total_m3": 0.5,
+    "volume_air_initial_m3": 0.25,
+    "precharge_bar": 2.0,
+    "max_pressure_bar": 10.0,
+    "min_pressure_bar": 3.0,
+    "elevation_m": 130,
+    "orifice_dn_mm": 63,
+    "polytropic_index": 1.4
+  },
+  "transient_params": {
+    "method": "joukowsky",
+    "scenario": "Fermeture vanne rapide",
+    "simulation_time_s": 10,
+    "n_segments": 50,
+    "valve_type": "Butterfly",
+    "closure_time_s": 3.0,
+    "closure_profile": "lineaire"
+  }
+}

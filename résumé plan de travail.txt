@@ -1,7 +1,0 @@
-P1 → Base de données SQLite (conduites, eau, matériaux)     1 jour
-P2 → Modèles de données (dataclasses)                       0.5 jour
-P3 → Régime Permanent (HW + DW + Colebrook)                 2 jours
-P4 → Régime Transitoire (MOC + Joukowsky + simplifié)       3.5 jours
-P5 → Interface PyQt6 (4 onglets)                            3 jours
-P6 → Intégration + Tests validation                         1.5 jours
-                                        TOTAL ≈ 12 jours

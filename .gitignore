@@ -24,6 +24,7 @@ env/
 
 # Fichiers projet utilisateur
 *.aephydra
+!AEP-Hydra/examples/*.aephydra
 exports_test/
 
 # Rapports générés
