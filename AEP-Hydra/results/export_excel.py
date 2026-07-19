@@ -51,6 +51,9 @@ class ExcelExporter:
 
         self._write_energy_profile_sheet(steady_result, pipe_params)
 
+        if transient_result and transient_params:
+            self._write_transient_charts_sheet(transient_result, pipe_params)
+
         self.wb.save(filepath)
 
     def _style_header(self, ws, row: int, title: str):
@@ -224,3 +227,49 @@ class ExcelExporter:
             ws.column_dimensions[col].width = 18
 
         return 0
+
+    def _write_transient_charts_sheet(self, result, pipe_params: dict):
+        if hasattr(result, 'delta_pressure_bar'):
+            return
+        if not hasattr(result, 'time_steps') or not result.time_steps:
+            return
+
+        ws = self.wb.create_sheet("Transitoire MOC")
+        self._style_header(ws, 1, "Graphiques regime transitoire (MOC)")
+
+        n_nodes = len(result.time_steps[0].head)
+        mid = n_nodes // 2
+
+        ws['A3'] = "Temps (s)"
+        ws['B3'] = "P milieu (bar)"
+        ws['C3'] = "P amont (bar)"
+        ws['D3'] = "P aval (bar)"
+
+        for cell in [ws['A3'], ws['B3'], ws['C3'], ws['D3']]:
+            cell.font = Font(bold=True)
+            cell.fill = PatternFill(start_color="E0E0E0", end_color="E0E0E0", fill_type="solid")
+
+        for i, ts in enumerate(result.time_steps, start=4):
+            ws[f'A{i}'] = round(ts.time_s, 4)
+            ws[f'B{i}'] = round(ts.pressure_bar[mid], 3)
+            ws[f'C{i}'] = round(ts.pressure_bar[0], 3)
+            ws[f'D{i}'] = round(ts.pressure_bar[-1], 3)
+
+        n_steps = len(result.time_steps)
+        chart = LineChart()
+        chart.title = "Evolution pression (MOC)"
+        chart.x_axis.title = "Temps (s)"
+        chart.y_axis.title = "Pression (bar)"
+        chart.style = 10
+        chart.width = 20
+        chart.height = 12
+
+        data_ref = Reference(ws, min_col=2, max_col=4, min_row=3, max_row=3 + n_steps)
+        cats = Reference(ws, min_col=1, min_row=4, max_row=3 + n_steps)
+        chart.add_data(data_ref, titles_from_data=True)
+        chart.set_categories(cats)
+
+        ws.add_chart(chart, f"A{4 + n_steps}")
+
+        for col in ['A', 'B', 'C', 'D']:
+            ws.column_dimensions[col].width = 18

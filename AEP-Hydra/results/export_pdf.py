@@ -168,6 +168,77 @@ class PDFExporter:
             ]
             self._table_info(moc_info)
 
+        self._add_transient_charts(result, pipe_params)
+
+    def _add_transient_charts(self, result, pipe_params: dict):
+        if hasattr(result, 'delta_pressure_bar'):
+            return
+
+        if not hasattr(result, 'time_steps') or not result.time_steps:
+            return
+
+        self.pdf.add_page()
+        self._section_title("6. Graphiques transitoires (MOC)")
+
+        import numpy as np
+
+        n_nodes = len(result.time_steps[0].head)
+        mid = n_nodes // 2
+        times = [ts.time_s for ts in result.time_steps]
+        pressures_mid = [ts.pressure_bar[mid] for ts in result.time_steps]
+        p0 = [ts.pressure_bar[0] for ts in result.time_steps]
+        p_end = [ts.pressure_bar[-1] for ts in result.time_steps]
+
+        fig1, ax1 = plt.subplots(figsize=(10, 5))
+        ax1.plot(times, pressures_mid, 'b-', linewidth=1.5, label="Noeud milieu")
+        ax1.plot(times, p0, 'r--', linewidth=1, alpha=0.7, label="Amont")
+        ax1.plot(times, p_end, 'g--', linewidth=1, alpha=0.7, label="Aval")
+        ax1.axhline(y=result.max_pressure_bar, color='red', linestyle=':', alpha=0.5,
+                     label="Pmax = {:.1f} bar".format(result.max_pressure_bar))
+        ax1.axhline(y=result.min_pressure_bar, color='blue', linestyle=':', alpha=0.5,
+                     label="Pmin = {:.1f} bar".format(result.min_pressure_bar))
+        ax1.set_xlabel("Temps (s)")
+        ax1.set_ylabel("Pression (bar)")
+        ax1.set_title("Evolution de la pression (MOC)", fontweight='bold')
+        ax1.legend(fontsize=8)
+        ax1.grid(True, alpha=0.3)
+        fig1.tight_layout()
+
+        tmp1 = tempfile.mktemp(suffix='.png')
+        fig1.savefig(tmp1, dpi=150, bbox_inches='tight')
+        plt.close(fig1)
+        self.pdf.image(tmp1, x=10, w=190)
+        try:
+            os.unlink(tmp1)
+        except OSError:
+            pass
+
+        x = np.linspace(0, result.grid.total_length, n_nodes)
+        snapshot_indices = [0, len(result.time_steps) // 4, len(result.time_steps) // 2,
+                            3 * len(result.time_steps) // 4, len(result.time_steps) - 1]
+        colors = ['#4CAF50', '#2196F3', '#f57c00', '#9C27B0', '#F44336']
+
+        fig2, ax2 = plt.subplots(figsize=(10, 5))
+        for idx, color in zip(snapshot_indices, colors):
+            ts = result.time_steps[idx]
+            ax2.plot(x, ts.pressure_bar, '-', color=color, linewidth=1.2,
+                     label="t = {:.2f} s".format(ts.time_s))
+        ax2.set_xlabel("Distance (m)")
+        ax2.set_ylabel("Pression (bar)")
+        ax2.set_title("Pression spatiale (MOC)", fontweight='bold')
+        ax2.legend(fontsize=8)
+        ax2.grid(True, alpha=0.3)
+        fig2.tight_layout()
+
+        tmp2 = tempfile.mktemp(suffix='.png')
+        fig2.savefig(tmp2, dpi=150, bbox_inches='tight')
+        plt.close(fig2)
+        self.pdf.image(tmp2, x=10, w=190)
+        try:
+            os.unlink(tmp2)
+        except OSError:
+            pass
+
     def _add_footer_page(self):
         self.pdf.add_page()
         self._section_title("Notes")

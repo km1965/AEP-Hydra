@@ -139,6 +139,13 @@ class MainWindow(QMainWindow):
 
         reports_menu.addSeparator()
 
+        print_action = QAction("Imprimer les résultats...", self)
+        print_action.setShortcut("Ctrl+P")
+        print_action.triggered.connect(self._print_results)
+        reports_menu.addAction(print_action)
+
+        reports_menu.addSeparator()
+
         export_pdf = QAction("Exporter en PDF...", self)
         export_pdf.triggered.connect(self._export_pdf)
         reports_menu.addAction(export_pdf)
@@ -394,6 +401,92 @@ class MainWindow(QMainWindow):
         if d:
             self._exports_dir = d
             self.statusBar().showMessage(f"Dossier de destination : {d}")
+
+    def _print_results(self):
+        if not self._steady_result or not self._pipe_params:
+            QMessageBox.information(self, "Info", "Aucun résultat à imprimer. Lancez d'abord un calcul.")
+            return
+
+        from PyQt6.QtWidgets import QPrintDialog, QPrinter
+        from PyQt6.QtGui import QPainter
+        from PyQt6.QtCore import QMarginsF
+
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        dialog = QPrintDialog(printer, self)
+        dialog.setWindowTitle("Imprimer les résultats AEP-Hydra")
+
+        if dialog.exec() == QPrintDialog.DialogCode.Accepted:
+            try:
+                painter = QPainter(printer)
+                page_rect = printer.pageRect(QPrinter.Unit.DevicePixel)
+                margin = 40
+
+                y = margin
+                painter.drawText(margin, y, "AEP-Hydra — Résultats régime permanent")
+                y += 30
+                painter.drawText(margin, y, f"Méthode: {self._steady_result.method_used}")
+                y += 20
+                painter.drawText(margin, y, f"Conduite: {self._pipe_params.get('material', '')} DN{self._pipe_params.get('dn_mm', 0)} — L = {self._pipe_params.get('length_m', 0):.0f} m")
+                y += 30
+
+                lines = [
+                    f"Débit: {self._steady_result.flow_rate_m3s*1000:.1f} L/s",
+                    f"Vitesse: {self._steady_result.velocity_ms:.2f} m/s",
+                    f"Perte de charge: {self._steady_result.head_loss_hw_m:.1f} m",
+                    f"Pression amont: {self._steady_result.pressure_start_bar:.2f} bar",
+                    f"Pression aval: {self._steady_result.pressure_end_bar:.2f} bar",
+                    f"Pression MIN: {self._steady_result.min_pressure_bar:.2f} bar à {self._steady_result.min_pressure_location_m:.0f} m",
+                    f"Pression MAX: {self._steady_result.max_pressure_bar:.2f} bar",
+                ]
+                for line in lines:
+                    painter.drawText(margin, y, line)
+                    y += 18
+
+                if self._steady_result.energy_profile:
+                    y += 20
+                    painter.drawText(margin, y, "Profil HGL/EGL:")
+                    y += 20
+
+                    fig, ax = plt.subplots(figsize=(7, 3.5))
+                    distances = [p.distance_m for p in self._steady_result.energy_profile]
+                    elevations = [p.elevation_m for p in self._steady_result.energy_profile]
+                    hgl = [p.hgl_m for p in self._steady_result.energy_profile]
+                    egl = [p.egl_m for p in self._steady_result.energy_profile]
+
+                    ax.fill_between(distances, elevations, hgl, alpha=0.15, color="#2196F3")
+                    ax.plot(distances, elevations, 'k-', linewidth=1.5, label="Terrain")
+                    ax.plot(distances, hgl, 'b-', linewidth=1.5, label="HGL")
+                    ax.plot(distances, egl, 'r--', linewidth=1, label="EGL")
+                    ax.set_xlabel("Distance (m)")
+                    ax.set_ylabel("Charge (m)")
+                    ax.legend(fontsize=7)
+                    ax.grid(True, alpha=0.3)
+                    fig.tight_layout()
+
+                    import io
+                    buf = io.BytesIO()
+                    fig.savefig(buf, format='png', dpi=150, bbox_inches='tight')
+                    plt.close(fig)
+                    buf.seek(0)
+
+                    from PyQt6.QtGui import QPixmap
+                    pixmap = QPixmap()
+                    pixmap.loadFromData(buf.read())
+                    buf.close()
+
+                    chart_w = page_rect.width() - 2 * margin
+                    chart_h = int(chart_w * 0.5)
+                    scaled = pixmap.scaled(chart_w, chart_h, Qt.AspectRatioMode.KeepAspectRatio,
+                                           Qt.TransformationMode.SmoothTransformation)
+                    painter.drawPixmap(margin, y, scaled)
+                    y += scaled.height() + 20
+
+                painter.drawText(margin, y, f"Calculé avec AEP-Hydra v1.0 — {__import__('datetime').datetime.now().strftime('%d/%m/%Y %H:%M')}")
+                painter.end()
+
+                self.statusBar().showMessage("Impression envoyée")
+            except Exception as e:
+                QMessageBox.critical(self, "Erreur", f"Erreur impression:\n{e}")
 
     def _report_path(self, default_name: str) -> str:
         return os.path.join(self._exports_dir, default_name)
