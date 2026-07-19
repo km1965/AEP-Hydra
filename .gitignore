@@ -1,0 +1,49 @@
+# AEP-Hydra
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Environnements
+.env
+.venv
+venv/
+env/
+*.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Base de données locale
+*.db
+*.db-journal
+
+# Fichiers projet utilisateur
+*.aephydra
+exports_test/
+
+# Rapports générés
+*.pdf
+*.docx
+*.xlsx
+
+# Tests
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# Distributions
+dist/
+build/
+*.egg-info/
+*.egg
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
