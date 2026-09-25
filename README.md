@@ -8,7 +8,7 @@ d'un réseau d'Adduction d'Eau Potable.
 
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10+-blue)
 ![PyQt6](https://img.shields.io/badge/PyQt6-6.5+-green)
-![License](https://img.shields.io/badge/License-Private-red)
+![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
 
@@ -123,7 +123,7 @@ L'application fournit un bouton "⬇ Télécharger le modèle vierge" pour obten
 
 ```bash
 # Cloner le dépôt
-git clone https://github.com/MK_ANTI_BELIER/AEP-Hydra.git
+git clone https://github.com/km1965/AEP-Hydra.git
 cd AEP-Hydra
 
 # Installer les dépendances
@@ -306,7 +306,8 @@ Voici quelques pistes pour les futures versions de AEP-Hydra :
 
 ## Licence
 
-Projet privé — Usage professionnel et académique autorisé.
+Code distribué sous licence **MIT** (voir `LICENSE`). © 2026 Mostafa Karim Soussi.
+Usage professionnel et académique autorisé.
 
 ---
 
